@@ -1,6 +1,7 @@
 import "dotenv/config";
 import express from "express";
 import cors from "cors";
+import { checkDbConnection } from "./db/config.js"
 
 const PORT = process.env.PORT || 4000; 
 
@@ -24,4 +25,7 @@ app.listen(PORT, async (err) => {
         return;
     }
     console.log(`Server running on port http://localhost:${PORT}`);
+
+    // Verify that the MySQL database is reachable
+    await checkDbConnection();
 })
