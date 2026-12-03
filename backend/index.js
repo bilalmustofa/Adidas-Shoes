@@ -1,7 +1,8 @@
 import "dotenv/config";
 import express from "express";
 import cors from "cors";
-import { checkDbConnection } from "./db/config.js"
+import { checkDbConnection } from "./db/config.js";
+import mainRouter from "./src/api/routes.js";
 
 const PORT = process.env.PORT || 4000; 
 
@@ -18,6 +19,9 @@ app.get("/checker", (req, res) => {
     console.log("Server health check requested");
     res.status(200).send("Server health is good");
 });
+
+// Mount the main API router gateway
+app.use("/api", mainRouter);
 
 app.listen(PORT, async (err) => {
     if (err) {
