@@ -3,6 +3,7 @@ import express from "express";
 import cors from "cors";
 import { checkDbConnection } from "./db/config.js";
 import mainRouter from "./src/api/routes.js";
+import { errorHandler } from "../backend/src/middleware/errorHandler.js"
 
 const PORT = process.env.PORT || 4000; 
 
@@ -22,6 +23,7 @@ app.get("/checker", (req, res) => {
 
 // Mount the main API router gateway
 app.use("/api", mainRouter);
+app.use(errorHandler)
 
 app.listen(PORT, async (err) => {
     if (err) {
