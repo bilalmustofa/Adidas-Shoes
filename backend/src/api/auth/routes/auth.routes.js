@@ -1,9 +1,11 @@
 import express from 'express';
 import {
   registerController,
+  loginController
 } from '../controller/auth.controller.js';
 import {
   registerValidation,
+  loginValidation
 } from '../validation/auth.validation.js';
 
 const authRouter = express.Router();
@@ -14,5 +16,12 @@ const authRouter = express.Router();
  * @access Public
  */
 authRouter.post('/register', registerValidation, registerController);
+
+/**
+ * @route POST /api/auth/login
+ * @desc Authenticate user and get token
+ * @access Public
+ */
+authRouter.post('/login', loginValidation, loginController);
 
 export default authRouter;
