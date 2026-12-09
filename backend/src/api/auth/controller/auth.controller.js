@@ -1,21 +1,23 @@
 import { StatusCodes } from 'http-status-codes';
-import { registerService } from "../service/auth.service.js"
+import {
+   registerService,
+ } from "../service/auth.service.js"
 
 // Handles user registration requests.
 export const registerController = async (req, res, next) => {
     try {
-    const { full_name, email, password, phone } = req.body;
+    const { first_name, last_name, email, password } = req.body;
 
     const newUser = await registerService({
-      full_name,
+      first_name,
+      last_name,
       email,
       password,
-      phone,
     });
 
     res.status(StatusCodes.CREATED).json({
       success: true,
-      message: 'User registered successfully.',
+      message: 'Registration successful. Please verify your email.',
       user: newUser,
     });
   } catch (error) {
