@@ -100,14 +100,33 @@ export const registerService = async ({
       to: normalizedEmail,
       subject: "Verify your Adidas account",
       html: `
-        <h2>Welcome to Adidas</h2>
-        <p>Your email verification code is:</p>
-        <h1>${otp}</h1>
-        <p>This code expires in ${OTP_TTL_MINUTES} minutes.</p>
+        <div style="font-family: Arial, sans-serif; max-width: 520px; margin: 0 auto; color: #1f2937; line-height: 1.6;">
+          <h2 style="color: #111827; margin-bottom: 12px;">Adidas Website Email Verification</h2>
+          <p>Hello <strong>${first_name}</strong>,</p>
+          <p>Use the verification code below to confirm your email address:</p>
+
+          <div style="background-color: #f3f4f6; border-radius: 8px; padding: 16px; text-align: center; margin: 20px 0;">
+            <span style="font-size: 32px; font-weight: bold; letter-spacing: 8px; color: #111827;">
+              ${otp}
+            </span>
+          </div>
+
+          <p>This code is valid for <strong>5 minutes</strong>.</p>
+
+          <div style="background-color: #fffbeb; border-left: 4px solid #f59e0b; padding: 12px 14px; margin: 20px 0; font-size: 13px; color: #78350f;">
+            <strong>Tip for future emails:</strong> Automated verification codes sometimes land in your <strong>Spam</strong>, <strong>Junk</strong>, or <strong>Promotions</strong> folder. Please mark this email as <em>"Not Spam"</em> or add <strong>${process.env.EMAIL_USER}</strong> to your contacts so future messages arrive straight in your inbox.
+          </div>
+
+          <p style="font-size: 13px; color: #6b7280;">
+            If you did not request this verification code, you can safely ignore this email.
+          </p>
+        </div>
       `,
     });
+    
   } catch (error) {
     // The account stays. Drop the unused code so verification can be requested again.
+    console.error("Failed to send verification email:", error);
     await safeExecute("DELETE FROM email_otp WHERE otp_id = ?", [otpId]);
     throw new ServiceUnavailableError(
       "Account created, but the verification email could not be sent. Please request a new code.",
@@ -133,12 +152,13 @@ export const registerService = async ({
  */
 export const verifyEmailOtpService = async ({ email, otp }) => {
   try {
+    const normalizedEmail = normalizeEmail(email);
     // Find user by email
     const users = await safeExecute(
       `SELECT user_id, first_name, last_name, email, email_verified
        FROM users
        WHERE email = ?`,
-      [email.trim().toLowerCase()],
+      [normalizedEmail],
     );
 
     if (users.length === 0) {
@@ -252,3 +272,109 @@ export const verifyEmailOtpService = async ({ email, otp }) => {
     throw error;
   }
 };
+
+/**
+ * @desc    Invalidate active verification OTPs, generate a new OTP, and email it to an unverified user
+ * @param   {Object} params - Resend request payload
+ * @param   {string} params.email - User email address to resend the verification OTP to
+ * @returns {Promise<{user_id: number, first_name: string, last_name: string, email: string, email_verified: boolean}>}
+ * @throws  {Error} If the user is not found (404) or the email is already verified (400)
+ */
+export const resendEmailOtpService = async ({ email }) => {
+  try {
+    const normalizedEmail = normalizeEmail(email);
+
+    // Find user
+    const users = await safeExecute(
+      `SELECT user_id, first_name, last_name, email, email_verified
+       FROM users
+       WHERE email = ?`,
+      [normalizedEmail]
+    );
+
+    if (users.length === 0) {
+      const error = new Error("User not found.");
+      error.statusCode = 404;
+      throw error;
+    }
+
+    const user = users[0];
+
+    // Check whether email is already verified
+    if (user.email_verified) {
+      const error = new Error("Email is already verified.");
+      error.statusCode = 400;
+      throw error;
+    }
+
+    // Generate a new OTP
+    const { otp, otpHash } = generateOtp();
+
+    // Invalidate previous verification OTPs
+    await safeExecute(
+      `UPDATE email_otp
+       SET invalidated_at = NOW()
+       WHERE user_id = ?
+         AND purpose = 'email_verification'
+         AND consumed_at IS NULL
+         AND invalidated_at IS NULL`,
+      [user.user_id]
+    );
+
+    // Store new OTP hash
+    await safeExecute(
+      `INSERT INTO email_otp (
+          user_id,
+          code_hash,
+          purpose,
+          expires_at
+       ) VALUES (?, ?, 'email_verification',
+          DATE_ADD(NOW(), INTERVAL 5 MINUTE))`,
+      [user.user_id, otpHash]
+    );
+
+    // Send new OTP to user's email
+    await transporter.sendMail({
+      from: `"Adidas" <${process.env.EMAIL_USER}>`,
+      to: normalizedEmail,
+      subject: "Verify your Adidas account",
+      text: `Hello ${user.first_name},\n\nYour Adidas Website verification code is: ${otp}\n\nThis code expires in 5 minutes.\n\nCan't find future emails from us? Check your Spam, Junk, or Promotions folder and mark this address as "Not Spam" so future codes arrive directly in your inbox.\n\nIf you did not request this code, please ignore this email.`,
+      html: `
+        <div style="font-family: Arial, sans-serif; max-width: 520px; margin: 0 auto; color: #1f2937; line-height: 1.6;">
+          <h2 style="color: #111827; margin-bottom: 12px;">Adidas Website Email Verification</h2>
+          <p>Hello <strong>${user.first_name}</strong>,</p>
+          <p>Use the verification code below to confirm your email address:</p>
+
+          <div style="background-color: #f3f4f6; border-radius: 8px; padding: 16px; text-align: center; margin: 20px 0;">
+            <span style="font-size: 32px; font-weight: bold; letter-spacing: 8px; color: #111827;">
+              ${otp}
+            </span>
+          </div>
+
+          <p>This code is valid for <strong>5 minutes</strong>.</p>
+
+          <div style="background-color: #fffbeb; border-left: 4px solid #f59e0b; padding: 12px 14px; margin: 20px 0; font-size: 13px; color: #78350f;">
+            <strong>Tip for future emails:</strong> Automated verification codes sometimes land in your <strong>Spam</strong>, <strong>Junk</strong>, or <strong>Promotions</strong> folder. Please mark this email as <em>"Not Spam"</em> or add <strong>${process.env.EMAIL_USER}</strong> to your contacts so future messages arrive straight in your inbox.
+          </div>
+
+          <p style="font-size: 13px; color: #6b7280;">
+            If you did not request this verification code, you can safely ignore this email.
+          </p>
+        </div>
+      `,
+    });
+
+    // Return user information
+    return {
+      user_id: user.user_id,
+      first_name: user.first_name,
+      last_name: user.last_name,
+      email: user.email,
+      email_verified: false
+    };
+
+  } catch (error) {
+    throw error;
+  }
+};
+
