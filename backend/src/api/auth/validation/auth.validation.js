@@ -51,6 +51,29 @@ export const registerValidation = [
   validationErrorHandler,
 ];
 
+export const verifyEmailOtpValidation = [
+  body('email')
+    .trim()
+    .notEmpty()
+    .withMessage('Email is required')
+    .isEmail()
+    .withMessage('Please provide a valid email address')
+    .normalizeEmail(),
+
+  body('otp')
+    .trim()
+    .notEmpty()
+    .withMessage('OTP is required')
+    .isString()
+    .withMessage('OTP must be a string')
+    .isLength({ min: 6, max: 6 })
+    .withMessage('OTP must be 6 digits')
+    .matches(/^\d{6}$/)
+    .withMessage('OTP must contain only numbers'),
+
+  validationErrorHandler,
+];
+
 export const loginValidation = [
   body('email')
     .trim()
