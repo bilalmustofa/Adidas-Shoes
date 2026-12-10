@@ -1,6 +1,7 @@
 import { body } from 'express-validator';
 import { validationErrorHandler } from '../../../middleware/validation-handler.js';
 
+// register validation
 export const registerValidation = [
   body('first_name')
     .trim()
@@ -51,6 +52,7 @@ export const registerValidation = [
   validationErrorHandler,
 ];
 
+// Verify user email address validation
 export const verifyEmailOtpValidation = [
   body('email')
     .trim()
@@ -70,6 +72,19 @@ export const verifyEmailOtpValidation = [
     .withMessage('OTP must be 6 digits')
     .matches(/^\d{6}$/)
     .withMessage('OTP must contain only numbers'),
+
+  validationErrorHandler,
+];
+
+// Resend email verification OTP Validation
+export const resendEmailOtpValidation = [
+  body('email')
+    .trim()
+    .notEmpty()
+    .withMessage('Email is required')
+    .isEmail()
+    .withMessage('Please provide a valid email address')
+    .normalizeEmail(),
 
   validationErrorHandler,
 ];
