@@ -1,7 +1,8 @@
 import { StatusCodes } from 'http-status-codes';
 import {
    registerService,
-   verifyEmailOtpService
+   verifyEmailOtpService,
+   resendEmailOtpService
  } from "../service/auth.service.js"
 
 /**
@@ -58,4 +59,30 @@ export const verifyEmailOtpController = async (req, res, next) => {
     next(error);
   }
 };
+
+/**
+ * @desc    Resend an email verification OTP and return the updated user payload
+ * @param   {import("express").Request} req - Express request containing email in body
+ * @param   {import("express").Response} res - Express response returning status OK and user data
+ * @param   {import("express").NextFunction} next - Express next middleware for error handling
+ * @returns {Promise<void>}
+ */
+export const resendEmailOtpController = async (req, res, next) => {
+  try {
+    const { email } = req.body;
+
+    const result = await resendEmailOtpService({
+      email,
+    });
+
+    res.status(StatusCodes.OK).json({
+      success: true,
+      message: "A new verification code has been sent to your email.",
+      user: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 
