@@ -2,16 +2,27 @@ import { body } from 'express-validator';
 import { validationErrorHandler } from '../../../middleware/validation-handler.js';
 
 export const registerValidation = [
-  body('full_name')
+  body('first_name')
     .trim()
     .notEmpty()
-    .withMessage('Full name is required')
+    .withMessage('First name is required')
     .isString()
-    .withMessage('Full name must be a string')
-    .isLength({ min: 3, max: 100 })
-    .withMessage('Full name must be between 3 and 100 characters long')
+    .withMessage('First name must be a string')
+    .isLength({ min: 2, max: 50 })
+    .withMessage('First name must be between 2 and 50 characters long')
     .matches(/^[a-zA-Z\s'-]+$/)
-    .withMessage('Full name can only contain letters, spaces, hyphens, and apostrophes'),
+    .withMessage('First name can only contain letters, spaces, hyphens, and apostrophes'),
+
+  body('last_name')
+    .trim()
+    .notEmpty()
+    .withMessage('Last name is required')
+    .isString()
+    .withMessage('Last name must be a string')
+    .isLength({ min: 2, max: 50 })
+    .withMessage('Last name must be between 2 and 50 characters long')
+    .matches(/^[a-zA-Z\s'-]+$/)
+    .withMessage('Last name can only contain letters, spaces, hyphens, and apostrophes'),
 
   body('email')
     .trim()
@@ -20,13 +31,6 @@ export const registerValidation = [
     .isEmail()
     .withMessage('Please provide a valid email address')
     .normalizeEmail(),
-
-  body('phone')
-    .trim()
-    .notEmpty()
-    .withMessage('Phone number is required')
-    .isMobilePhone('any', { strictMode: false })
-    .withMessage('Please provide a valid phone number'),
 
   body('password')
     .notEmpty()
