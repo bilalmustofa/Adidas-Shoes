@@ -1,4 +1,5 @@
 import bcrypt from "bcrypt";
+import crypto from "crypto";
 import { safeExecute } from "../../../../db/config.js";
 import transporter from "../../../../db/mail.js";
 import generateOtp from "../../../utils/generateOtp.js";
@@ -21,14 +22,15 @@ export const checkUserExists = async (email) => {
 };
 
 /**
- * Registers a local account and starts email verification.
- *
- * The plain OTP is emailed once and never written to MySQL.
- * Only its SHA-256 hash is stored in `email_otp`, and it expires in 5 minutes.
- * Both writes go through `safeExecute`. If the OTP insert fails, the new
- * user row is removed so registration can be tried again.
- * If the email cannot be sent, that OTP row is deleted so a later request
- * can issue a fresh code.
+ * @desc    Create a local user account, generate an email OTP, and send the verification email
+ * @param   {Object} params - Registration input data
+ * @param   {string} params.first_name - Raw user first name
+ * @param   {string} params.last_name - Raw user last name
+ * @param   {string} params.email - Raw user email address
+ * @param   {string} params.password - Plaintext user password to hash
+ * @returns {Promise<{id: number, first_name: string, last_name: string, email: string, email_verified: boolean}>}
+ * @throws  {BadRequestError} If a user already exists with the normalized email
+ * @throws  {ServiceUnavailableError} If the user and OTP are saved but sending the email fails
  */
 export const registerService = async ({
   first_name,
@@ -63,7 +65,7 @@ export const registerService = async ({
         auth_provider,
         email_verified
       ) VALUES (?, ?, ?, ?, 'local', FALSE)`,
-      [firstName, lastName, normalizedEmail, hashedPassword]
+      [firstName, lastName, normalizedEmail, hashedPassword],
     );
 
     userId = userResult.insertId;
@@ -75,7 +77,7 @@ export const registerService = async ({
         purpose,
         expires_at
       ) VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL ${OTP_TTL_MINUTES} MINUTE))`,
-      [userId, otpHash, OTP_PURPOSE]
+      [userId, otpHash, OTP_PURPOSE],
     );
 
     otpId = otpResult.insertId;
@@ -108,7 +110,7 @@ export const registerService = async ({
     // The account stays. Drop the unused code so verification can be requested again.
     await safeExecute("DELETE FROM email_otp WHERE otp_id = ?", [otpId]);
     throw new ServiceUnavailableError(
-      "Account created, but the verification email could not be sent. Please request a new code."
+      "Account created, but the verification email could not be sent. Please request a new code.",
     );
   }
 
@@ -119,4 +121,134 @@ export const registerService = async ({
     email: normalizedEmail,
     email_verified: false,
   };
+};
+
+/**
+ * @desc    Verify a user's email address using a one-time verification OTP
+ * @param   {Object} params - Verification input parameters
+ * @param   {string} params.email - User email address to verify
+ * @param   {string} params.otp - Plaintext OTP submitted by the user
+ * @returns {Promise<{user_id: number, first_name: string, last_name: string, email: string, email_verified: boolean}>}
+ * @throws  {Error} If the user is missing (404), already verified (400), OTP is missing/expired/invalid (400), or attempts exceed the limit (429)
+ */
+export const verifyEmailOtpService = async ({ email, otp }) => {
+  try {
+    // Find user by email
+    const users = await safeExecute(
+      `SELECT user_id, first_name, last_name, email, email_verified
+       FROM users
+       WHERE email = ?`,
+      [email.trim().toLowerCase()],
+    );
+
+    if (users.length === 0) {
+      const error = new Error("User not found.");
+      error.statusCode = 404;
+      throw error;
+    }
+
+    const user = users[0];
+
+    // Check whether email is already verified
+    if (user.email_verified) {
+      const error = new Error("Email is already verified.");
+      error.statusCode = 400;
+      throw error;
+    }
+
+    // Find the latest active verification OTP
+    const otps = await safeExecute(
+      `SELECT otp_id, code_hash, attempts, expires_at
+       FROM email_otp
+       WHERE user_id = ?
+         AND purpose = 'email_verification'
+         AND consumed_at IS NULL
+         AND invalidated_at IS NULL
+       ORDER BY created_at DESC, otp_id DESC
+       LIMIT 1`,
+      [user.user_id],
+    );
+
+    if (otps.length === 0) {
+      const error = new Error(
+        "OTP not found. Please request a new verification code.",
+      );
+      error.statusCode = 400;
+      throw error;
+    }
+
+    const otpRecord = otps[0];
+
+    // Check OTP expiration
+    if (new Date(otpRecord.expires_at) <= new Date()) {
+      const error = new Error("OTP has expired. Please request a new code.");
+      error.statusCode = 400;
+      throw error;
+    }
+
+    // Check maximum verification attempts
+    if (otpRecord.attempts >= 5) {
+      const error = new Error(
+        "Too many incorrect attempts. Please request a new OTP.",
+      );
+      error.statusCode = 429;
+      throw error;
+    }
+
+    // Hash submitted OTP using SHA-256
+    const submittedOtpHash = crypto
+      .createHash("sha256")
+      .update(otp)
+      .digest("hex");
+
+    // Compare submitted hash with database hash
+    const storedHash = otpRecord.code_hash;
+
+    const isOtpValid =
+      /^[a-f0-9]{64}$/i.test(storedHash) &&
+      crypto.timingSafeEqual(
+        Buffer.from(submittedOtpHash, "hex"),
+        Buffer.from(storedHash, "hex"),
+      );
+
+    if (!isOtpValid) {
+      await safeExecute(
+        `UPDATE email_otp
+         SET attempts = attempts + 1
+         WHERE otp_id = ?`,
+        [otpRecord.otp_id],
+      );
+
+      const error = new Error("Invalid OTP. Please try again.");
+      error.statusCode = 400;
+      throw error;
+    }
+
+    // Mark user email as verified
+    await safeExecute(
+      `UPDATE users
+       SET email_verified = TRUE
+       WHERE user_id = ?`,
+      [user.user_id],
+    );
+
+    // Mark OTP as consumed
+    await safeExecute(
+      `UPDATE email_otp
+       SET consumed_at = NOW()
+       WHERE otp_id = ?`,
+      [otpRecord.otp_id],
+    );
+
+    // Return verified user information
+    return {
+      user_id: user.user_id,
+      first_name: user.first_name,
+      last_name: user.last_name,
+      email: user.email,
+      email_verified: true,
+    };
+  } catch (error) {
+    throw error;
+  }
 };
