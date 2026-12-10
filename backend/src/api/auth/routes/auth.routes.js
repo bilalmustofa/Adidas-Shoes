@@ -1,11 +1,11 @@
 import express from 'express';
 import {
   registerController,
-  loginController
+  verifyEmailOtpController
 } from '../controller/auth.controller.js';
 import {
   registerValidation,
-  loginValidation
+  verifyEmailOtpValidation,
 } from '../validation/auth.validation.js';
 
 const authRouter = express.Router();
@@ -18,10 +18,10 @@ const authRouter = express.Router();
 authRouter.post('/register', registerValidation, registerController);
 
 /**
- * @route POST /api/auth/login
- * @desc Authenticate user and get token
- * @access Public
+ * @route   POST /api/auth/verify-email-otp
+ * @desc    Verify user email address using a one-time password (OTP)
+ * @access  Public
  */
-authRouter.post('/login', loginValidation, loginController);
+authRouter.post("/verify-email-otp", verifyEmailOtpValidation, verifyEmailOtpController);
 
 export default authRouter;
