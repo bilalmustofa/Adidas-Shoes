@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { safeExecute } from "../../../../db/config.js";
 import transporter from "../../../utils/mail.js";
 import generateOtp from "../../../utils/generateOtp.js";
+import { generateToken } from "../../../utils/jwt.js";
 import {
   BadRequestError,
   ServiceUnavailableError,
@@ -378,3 +379,91 @@ export const resendEmailOtpService = async ({ email }) => {
   }
 };
 
+/**
+ * @desc    Authenticate a local user with email and password and issue a signed JWT token
+ * @param   {Object} params - Login credentials
+ * @param   {string} params.email - User email address
+ * @param   {string} params.password - Plaintext user password to verify
+ * @returns {Promise<{user: {user_id: number, first_name: string, last_name: string, email: string, email_verified: boolean}, token: string}>}
+ * @throws  {Error} If credentials are invalid (401), account uses OAuth without a local password (400), or email is unverified (403)
+ */
+export const loginService = async ({ email, password }) => {
+  try {
+    // Normalize email
+    const normalizedEmail = normalizeEmail(email);
+
+    // Find user by email
+    const users = await safeExecute(
+      `SELECT
+          user_id,
+          first_name,
+          last_name,
+          email,
+          password,
+          auth_provider,
+          email_verified
+       FROM users
+       WHERE email = ?`,
+      [normalizedEmail]
+    );
+
+    if (users.length === 0) {
+      const error = new Error("Invalid email or password.");
+      error.statusCode = 401;
+      throw error;
+    }
+
+    const user = users[0];
+
+    // Check whether user has a local password
+    if (!user.password) {
+      const error = new Error(
+        "This account uses Google sign-in. Please continue with Google."
+      );
+      error.statusCode = 400;
+      throw error;
+    }
+
+    // Compare password with stored password hash
+    const isPasswordValid = await bcrypt.compare(
+      password,
+      user.password
+    );
+
+    if (!isPasswordValid) {
+      const error = new Error("Invalid email or password.");
+      error.statusCode = 401;
+      throw error;
+    }
+
+    // Check email verification
+    if (!user.email_verified) {
+      const error = new Error(
+        "Please verify your email before logging in."
+      );
+      error.statusCode = 403;
+      throw error;
+    }
+
+    // Generate JWT token
+    const token = generateToken({
+       id: user.id,
+       email: user.email,
+    })
+
+    // Return user information and token
+    return {
+      user: {
+        user_id: user.user_id,
+        first_name: user.first_name,
+        last_name: user.last_name,
+        email: user.email,
+        email_verified: user.email_verified
+      },
+      token
+    };
+
+  } catch (error) {
+    throw error;
+  }
+};

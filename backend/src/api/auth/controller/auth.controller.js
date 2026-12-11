@@ -2,7 +2,8 @@ import { StatusCodes } from 'http-status-codes';
 import {
    registerService,
    verifyEmailOtpService,
-   resendEmailOtpService
+   resendEmailOtpService,
+   loginService
  } from "../service/auth.service.js"
 
 /**
@@ -85,4 +86,30 @@ export const resendEmailOtpController = async (req, res, next) => {
   }
 };
 
+/**
+ * @desc    Authenticate user credentials and return user details with an access token
+ * @param   {import("express").Request} req - Express request containing email and password in body
+ * @param   {import("express").Response} res - Express response returning status OK, user profile, and JWT token
+ * @param   {import("express").NextFunction} next - Express next middleware for error handling
+ * @returns {Promise<void>}
+ */
+export const loginController = async (req, res, next) => {
+  try {
+    const { email, password } = req.body;
 
+    const user = await loginService({
+      email,
+      password,
+    });
+
+    res.status(StatusCodes.OK).json({
+      success: true,
+      message: "Login successful.",
+      user: user.user,
+      token: user.token,
+    });
+
+  } catch (error) {
+    next(error);
+  }
+};
