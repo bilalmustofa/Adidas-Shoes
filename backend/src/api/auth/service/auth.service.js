@@ -1,7 +1,7 @@
 import bcrypt from "bcrypt";
 import crypto from "crypto";
 import { safeExecute } from "../../../../db/config.js";
-import transporter from "../../../../db/mail.js";
+import transporter from "../../../utils/mail.js";
 import generateOtp from "../../../utils/generateOtp.js";
 import {
   BadRequestError,
