@@ -4,6 +4,7 @@ import { safeExecute } from "../../../../db/config.js";
 import transporter from "../../../utils/mail.js";
 import generateOtp from "../../../utils/generateOtp.js";
 import { generateToken } from "../../../utils/jwt.js";
+import { verifyGoogleToken } from "./googleAuth.service.js";
 import {
   BadRequestError,
   ServiceUnavailableError,
@@ -467,3 +468,87 @@ export const loginService = async ({ email, password }) => {
     throw error;
   }
 };
+
+
+export const googleLoginService = async ({ idToken }) => {
+  // Verify the Google ID token
+  const googleUser = await verifyGoogleToken(idToken);
+
+  // Check whether this Google account already exists
+  const existingGoogleUsers = await safeExecute(
+    `SELECT user_id, first_name, last_name, email,
+            password, google_id, auth_provider,
+            email_verified, profile_picture
+     FROM users
+     WHERE google_id = ?`,
+    [googleUser.google_id]
+  );
+
+  let user = existingGoogleUsers[0];
+
+  // If the Google account does not exist, check the email
+  if (!user) {
+    const existingEmailUsers = await safeExecute(
+      `SELECT user_id, email, google_id
+       FROM users
+       WHERE email = ?`,
+      [googleUser.email]
+    );
+
+    // Do not automatically link accounts based only on email
+    if (existingEmailUsers.length > 0) {
+      const error = new Error(
+        "An account with this email already exists. Please log in with your existing method and link your Google account."
+      );
+      error.statusCode = 409;
+      throw error;
+    }
+
+    // Create a new Google user
+    const result = await safeExecute(
+      `INSERT INTO users
+       (first_name, last_name, email, google_id,
+        auth_provider, email_verified, profile_picture)
+       VALUES (?, ?, ?, ?, 'google', TRUE, ?)`,
+      [
+        googleUser.first_name,
+        googleUser.last_name,
+        googleUser.email,
+        googleUser.google_id,
+        googleUser.profile_picture,
+      ]
+    );
+
+    // Get the newly created user
+    const newUsers = await safeExecute(
+      `SELECT user_id, first_name, last_name, email,
+              auth_provider, email_verified, profile_picture
+       FROM users
+       WHERE user_id = ?`,
+      [result.insertId]
+    );
+
+    user = newUsers[0];
+  }
+
+  // Generate your application's JWT
+  const token = generateToken({
+    id: user.id,
+    email: user.email,
+ })
+
+  // Return user information and token
+  return {
+    user: {
+      user_id: user.user_id,
+      first_name: user.first_name,
+      last_name: user.last_name,
+      email: user.email,
+      auth_provider: user.auth_provider,
+      email_verified: user.email_verified,
+      profile_picture: user.profile_picture,
+    },
+    token,
+  };
+};
+
