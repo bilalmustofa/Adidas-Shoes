@@ -3,7 +3,8 @@ import {
   registerController,
   verifyEmailOtpController,
   resendEmailOtpController,
-  loginController
+  loginController,
+  googleLoginController 
 } from '../controller/auth.controller.js';
 import {
   registerValidation,
@@ -41,5 +42,12 @@ authRouter.post("/resend-email-otp", resendEmailOtpValidation, resendEmailOtpCon
  * @access  Public
  */
 authRouter.post("/login", loginValidation, loginController);
+
+/**
+ * @route   POST /api/auth/google
+ * @desc    Authenticate or register user via Google OAuth
+ * @access  Public
+ */
+authRouter.post("/google", googleLoginController);
 
 export default authRouter;
