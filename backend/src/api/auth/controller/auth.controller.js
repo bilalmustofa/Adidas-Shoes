@@ -3,7 +3,8 @@ import {
    registerService,
    verifyEmailOtpService,
    resendEmailOtpService,
-   loginService
+   loginService,
+   googleLoginService 
  } from "../service/auth.service.js"
 
 /**
@@ -109,6 +110,32 @@ export const loginController = async (req, res, next) => {
       token: user.token,
     });
 
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * @desc    Authenticate or register a user using a Google OAuth ID token and return user details with a JWT token
+ * @param   {import("express").Request} req - Express request containing idToken in body
+ * @param   {import("express").Response} res - Express response returning status OK, user profile, and JWT token
+ * @param   {import("express").NextFunction} next - Express next middleware for error handling
+ * @returns {Promise<void>}
+ */
+export const googleLoginController = async (req, res, next) => {
+  try {
+    const { idToken } = req.body;
+
+    const result = await googleLoginService({
+      idToken,
+    });
+
+    res.status(StatusCodes.OK).json({
+      success: true,
+      message: "Google login successful.",
+      user: result.user,
+      token: result.token,
+    });
   } catch (error) {
     next(error);
   }
