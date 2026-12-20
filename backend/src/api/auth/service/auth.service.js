@@ -469,7 +469,13 @@ export const loginService = async ({ email, password }) => {
   }
 };
 
-
+/**
+ * @desc    Verify a Google ID token, find or create a Google-authenticated user, and issue a JWT token
+ * @param   {Object} params - Google login input payload
+ * @param   {string} params.idToken - Google OAuth ID token from the client
+ * @returns {Promise<{user: {user_id: number, first_name: string, last_name: string, email: string, auth_provider: string, email_verified: boolean, profile_picture: string | null}, token: string}>}
+ * @throws  {Error} If the Google token is invalid or an unlinked local account already uses the email (409)
+ */
 export const googleLoginService = async ({ idToken }) => {
   // Verify the Google ID token
   const googleUser = await verifyGoogleToken(idToken);
@@ -533,7 +539,7 @@ export const googleLoginService = async ({ idToken }) => {
 
   // Generate your application's JWT
   const token = generateToken({
-    id: user.id,
+    id: user.user_id,
     email: user.email,
  })
 
