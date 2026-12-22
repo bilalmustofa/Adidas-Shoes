@@ -106,3 +106,17 @@ export const loginValidation = [
 
   validationErrorHandler,
 ];
+
+// Google OAuth ID token validation
+export const googleAuthValidation = [
+  body('idToken')
+    .exists({ values: 'falsy' })
+    .withMessage('Google ID token is required')
+    .isString()
+    .withMessage('Google ID token must be a string')
+    .trim()
+    .notEmpty()
+    .withMessage('Google ID token is required'),
+
+  validationErrorHandler,
+];

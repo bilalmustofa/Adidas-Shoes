@@ -448,9 +448,9 @@ export const loginService = async ({ email, password }) => {
 
     // Generate JWT token
     const token = generateToken({
-       id: user.id,
-       email: user.email,
-    })
+      user_id: user.user_id,
+      email: user.email,
+    });
 
     // Return user information and token
     return {
@@ -539,7 +539,7 @@ export const googleLoginService = async ({ idToken }) => {
 
   // Generate your application's JWT
   const token = generateToken({
-    id: user.user_id,
+    user_id: user.user_id,
     email: user.email,
  })
 
@@ -557,4 +557,112 @@ export const googleLoginService = async ({ idToken }) => {
     token,
   };
 };
+
+/**
+ * @desc    Verify a Google ID token and link the Google account to an authenticated user
+ * @param   {Object} params - Account linking payload
+ * @param   {number} params.userId - Authenticated user ID from session/JWT context
+ * @param   {string} params.idToken - Google OAuth ID token from the client
+ * @returns {Promise<{user_id: number, first_name: string, last_name: string, email: string, auth_provider: string, email_verified: boolean, profile_picture: string | null}>}
+ * @throws  {Error} If userId is missing (401), user is not found (404), Google account/email conflicts (409), or email mismatches (400)
+ */
+export const linkGoogleAccountService = async ({ userId, idToken }) => {
+  if (!userId) {
+    const error = new Error("Authenticated user ID is missing.");
+    error.statusCode = 401;
+    throw error;
+  }
+
+  // Verify Google ID token
+  const googleUser = await verifyGoogleToken(idToken);
+
+  //  Find the logged-in user
+  const users = await safeExecute(
+    `SELECT user_id, email, google_id, auth_provider
+     FROM users
+     WHERE user_id = ?`,
+    [userId]
+  );
+
+  const user = users[0];
+
+  if (!user) {
+    const error = new Error("User account not found.");
+    error.statusCode = 404;
+    throw error;
+  }
+
+  //  Check whether this user already has a Google account linked
+  if (user.google_id) {
+    const error = new Error(
+      user.google_id === googleUser.google_id
+        ? "This Google account is already linked to your account."
+        : "Your account is already linked to another Google account."
+    );
+    error.statusCode = 409;
+    throw error;
+  }
+
+  // Check whether this Google account is already linked to another user
+  const googleUsers = await safeExecute(
+    `SELECT user_id
+     FROM users
+     WHERE google_id = ?`,
+    [googleUser.google_id]
+  );
+
+  if (googleUsers.length > 0) {
+    const error = new Error(
+      "This Google account is already linked to an account."
+    );
+    error.statusCode = 409;
+    throw error;
+  }
+
+  // Check whether Google email matches the logged-in account
+  if (normalizeEmail(user.email) !== normalizeEmail(googleUser.email)) {
+    const error = new Error(
+      "Your Google email must match your Adidas account email."
+    );
+    error.statusCode = 400;
+    throw error;
+  }
+
+  // Link Google account
+  try {
+    await safeExecute(
+      `UPDATE users
+       SET google_id = ?,
+           auth_provider = CASE WHEN password IS NOT NULL THEN 'both' ELSE 'google' END,
+           profile_picture = COALESCE(profile_picture, ?)
+       WHERE user_id = ?`,
+      [
+        googleUser.google_id,
+        googleUser.profile_picture,
+        userId,
+      ]
+    );
+  } catch (error) {
+    if (error?.code === "ER_DUP_ENTRY") {
+      const conflictError = new Error(
+        "This Google account is already linked to an account."
+      );
+      conflictError.statusCode = 409;
+      throw conflictError;
+    }
+    throw error;
+  }
+
+  // Get updated user
+  const updatedUsers = await safeExecute(
+    `SELECT user_id, first_name, last_name, email,
+            auth_provider, email_verified, profile_picture
+     FROM users
+     WHERE user_id = ?`,
+    [userId]
+  );
+
+  return updatedUsers[0];
+};
+
 

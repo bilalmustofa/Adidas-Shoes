@@ -4,14 +4,18 @@ import {
   verifyEmailOtpController,
   resendEmailOtpController,
   loginController,
-  googleLoginController 
+  googleLoginController ,
+  linkGoogleAccountController
 } from '../controller/auth.controller.js';
 import {
   registerValidation,
   verifyEmailOtpValidation,
   resendEmailOtpValidation,
-  loginValidation
+  loginValidation,
+  googleAuthValidation
 } from '../validation/auth.validation.js';
+
+import { authenticateUser } from "../../../middleware/authentication.js"
 
 const authRouter = express.Router();
 
@@ -48,6 +52,13 @@ authRouter.post("/login", loginValidation, loginController);
  * @desc    Authenticate or register user via Google OAuth
  * @access  Public
  */
-authRouter.post("/google", googleLoginController);
+authRouter.post("/google", googleAuthValidation, googleLoginController);
+
+/**
+ * @route   POST /api/auth/google/link
+ * @desc    Link a Google OAuth account to the currently authenticated user
+ * @access  Private (requires authenticateUser middleware)
+ */
+authRouter.post("/google/link", authenticateUser, googleAuthValidation, linkGoogleAccountController);
 
 export default authRouter;

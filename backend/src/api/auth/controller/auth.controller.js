@@ -1,10 +1,12 @@
 import { StatusCodes } from 'http-status-codes';
+import { UnauthenticatedError } from '../../../utils/errors/index.js';
 import {
    registerService,
    verifyEmailOtpService,
    resendEmailOtpService,
    loginService,
-   googleLoginService 
+   googleLoginService,
+   linkGoogleAccountService
  } from "../service/auth.service.js"
 
 /**
@@ -135,6 +137,37 @@ export const googleLoginController = async (req, res, next) => {
       message: "Google login successful.",
       user: result.user,
       token: result.token,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * @desc    Link a Google OAuth account to the authenticated user and return the updated user payload
+ * @param   {import("express").Request} req - Express request with authenticated user context and idToken in body
+ * @param   {import("express").Response} res - Express response returning status OK and updated user data
+ * @param   {import("express").NextFunction} next - Express next middleware for error handling
+ * @returns {Promise<void>}
+ */
+export const linkGoogleAccountController = async (req, res, next) => {
+  try {
+    const userId = req.user?.user_id ?? req.user?.id;
+    if (!userId) {
+      throw new UnauthenticatedError("Invalid authentication token payload.");
+    }
+
+    const { idToken } = req.body;
+
+    const result = await linkGoogleAccountService({
+      userId,
+      idToken,
+    });
+
+    res.status(StatusCodes.OK).json({
+      success: true,
+      message: "Google account linked successfully.",
+      user: result,
     });
   } catch (error) {
     next(error);
