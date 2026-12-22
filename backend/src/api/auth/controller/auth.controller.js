@@ -6,7 +6,8 @@ import {
    resendEmailOtpService,
    loginService,
    googleLoginService,
-   linkGoogleAccountService
+   linkGoogleAccountService,
+   setPasswordService
  } from "../service/auth.service.js"
 
 /**
@@ -167,6 +168,37 @@ export const linkGoogleAccountController = async (req, res, next) => {
     res.status(StatusCodes.OK).json({
       success: true,
       message: "Google account linked successfully.",
+      user: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * @desc    Set a local password for an authenticated OAuth-only user and return the updated user payload
+ * @param   {import("express").Request} req - Express request with authenticated user context and password in body
+ * @param   {import("express").Response} res - Express response returning status OK and updated user data
+ * @param   {import("express").NextFunction} next - Express next middleware for error handling
+ * @returns {Promise<void>}
+ */
+export const setPasswordController = async (req, res, next) => {
+  try {
+    const userId = req.user?.user_id ?? req.user?.id;
+    if (!userId) {
+      throw new UnauthenticatedError("Invalid authentication token payload.");
+    }
+
+    const { password } = req.body;
+
+    const result = await setPasswordService({
+      userId,
+      password,
+    });
+
+    res.status(StatusCodes.OK).json({
+      success: true,
+      message: "Password set successfully. You can now log in with your email and password.",
       user: result,
     });
   } catch (error) {
