@@ -5,14 +5,16 @@ import {
   resendEmailOtpController,
   loginController,
   googleLoginController ,
-  linkGoogleAccountController
+  linkGoogleAccountController,
+  setPasswordController
 } from '../controller/auth.controller.js';
 import {
   registerValidation,
   verifyEmailOtpValidation,
   resendEmailOtpValidation,
   loginValidation,
-  googleAuthValidation
+  googleAuthValidation,
+  setPasswordValidation
 } from '../validation/auth.validation.js';
 
 import { authenticateUser } from "../../../middleware/authentication.js"
@@ -60,5 +62,12 @@ authRouter.post("/google", googleAuthValidation, googleLoginController);
  * @access  Private (requires authenticateUser middleware)
  */
 authRouter.post("/google/link", authenticateUser, googleAuthValidation, linkGoogleAccountController);
+
+/**
+ * @route   POST /api/auth/set-password
+ * @desc    Set a local password for an authenticated Google-only user
+ * @access  Private (requires authenticateUser middleware)
+ */
+authRouter.post("/set-password", authenticateUser, setPasswordValidation, setPasswordController);
 
 export default authRouter;
