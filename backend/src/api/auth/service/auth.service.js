@@ -104,7 +104,7 @@ export const registerService = async ({
       html: `
         <div style="font-family: Arial, sans-serif; max-width: 520px; margin: 0 auto; color: #1f2937; line-height: 1.6;">
           <h2 style="color: #111827; margin-bottom: 12px;">Adidas Website Email Verification</h2>
-          <p>Hello <strong>${first_name}</strong>,</p>
+          <p>Hello <strong>${firstName}</strong>,</p>
           <p>Use the verification code below to confirm your email address:</p>
 
           <div style="background-color: #f3f4f6; border-radius: 8px; padding: 16px; text-align: center; margin: 20px 0;">
@@ -654,6 +654,75 @@ export const linkGoogleAccountService = async ({ userId, idToken }) => {
   }
 
   // Get updated user
+  const updatedUsers = await safeExecute(
+    `SELECT user_id, first_name, last_name, email,
+            auth_provider, email_verified, profile_picture
+     FROM users
+     WHERE user_id = ?`,
+    [userId]
+  );
+
+  return updatedUsers[0];
+};
+
+/**
+ * @desc    Set a local password for an authenticated OAuth-only user so they can also log in with email and password
+ * @param   {Object} params - Set password input payload
+ * @param   {number} params.userId - Authenticated user ID from JWT
+ * @param   {string} params.password - Plaintext password to hash and store
+ * @returns {Promise<{user_id: number, first_name: string, last_name: string, email: string, auth_provider: string, email_verified: boolean, profile_picture: string | null}>}
+ * @throws  {Error} If userId is missing (401), user is not found (404), or a password is already set (409)
+ */
+export const setPasswordService = async ({ userId, password }) => {
+  if (!userId) {
+    const error = new Error("Authenticated user ID is missing.");
+    error.statusCode = 401;
+    throw error;
+  }
+
+  // Find the logged-in user
+  const users = await safeExecute(
+    `SELECT user_id, password, google_id, auth_provider
+     FROM users
+     WHERE user_id = ?`,
+    [userId]
+  );
+
+  const user = users[0];
+
+  if (!user) {
+    const error = new Error("User account not found.");
+    error.statusCode = 404;
+    throw error;
+  }
+
+  // Prevent overwriting an existing local password via this endpoint
+  if (user.password) {
+    const error = new Error("A password is already set for this account.");
+    error.statusCode = 409;
+    throw error;
+  }
+
+  // Hash the new password with a unique salt
+  const salt = await bcrypt.genSalt(10);
+  const hashedPassword = await bcrypt.hash(password, salt);
+
+  // Save password and update auth_provider atomically (only if still NULL)
+  const updateResult = await safeExecute(
+    `UPDATE users
+     SET password = ?,
+         auth_provider = CASE WHEN google_id IS NOT NULL THEN 'both' ELSE 'local' END
+     WHERE user_id = ? AND password IS NULL`,
+    [hashedPassword, userId]
+  );
+
+  if (updateResult.affectedRows === 0) {
+    const error = new Error("A password is already set for this account.");
+    error.statusCode = 409;
+    throw error;
+  }
+
+  // Return updated user profile (never include password hash)
   const updatedUsers = await safeExecute(
     `SELECT user_id, first_name, last_name, email,
             auth_provider, email_verified, profile_picture
